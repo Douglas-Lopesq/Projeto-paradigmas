@@ -1,18 +1,99 @@
+import uuid
+
+from django.contrib.auth import get_user_model
 from django.db import models
+from django.utils.translation import gettext_lazy as _
+from django.utils import timezone
 
-class Curso(models.Model):
-    nome = models.CharField(max_length=100)
+# Create your models here.
+User = get_user_model()
+
+
+def get_sentinel_user():
+    return get_user_model().objects.get_or_create(email="deleted")[0]
+
+
+class UUIDModel(models.Model):
+    uuid = models.UUIDField(unique=False, editable=False, default=uuid.uuid4)
+
+    class Meta:
+        abstract = True
+
+
+class CreationTimestampedModel(models.Model):
+    created_at = models.DateTimeField(
+        _("Created at"),
+        auto_now_add=True,
+        editable=False,
+    )
+    created_by = models.ForeignKey(
+        User,
+        verbose_name=_("Created by"),
+        on_delete=models.SET(get_sentinel_user),
+        null=True,
+        related_name="created_%(app_label)s_%(class)s_set",
+    )
+
+    class Meta:
+        abstract = True
+
+
+class UpdateTimestampedModel(models.Model):
+    updated_at = models.DateTimeField(_("Updated at"), auto_now=True, editable=False)
+    updated_by = models.ForeignKey(
+        User,
+        verbose_name=_("Updated by"),
+        on_delete=models.SET(get_sentinel_user),
+        null=True,
+        related_name="updated_%(app_label)s_%(class)s_set",
+    )
+
+    class Meta:
+        abstract = True
+
+
+class TimestampedModel(CreationTimestampedModel, UpdateTimestampedModel):
+    class Meta:
+        abstract = True
+
+
+class BaseModel(UUIDModel, TimestampedModel):
+    class Meta:
+        abstract = True
+
+
+class Curso(BaseModel):
+    nome = models.CharField(_("Nome"), max_length=100)
+    descricao = models.TextField(_("Descrição"), blank=True)
+    carga_horaria = models.PositiveIntegerField(_("Carga Horária"))
+    ativo = models.BooleanField(_("Ativo"), default=True)
+
+    class Meta:
+        verbose_name = _("Curso")
+        verbose_name_plural = _("Cursos")
+        ordering = ['nome']
 
     def __str__(self):
-        return self.nome   
+        return self.nome
 
-class Aluno(models.Model):
-    nome = models.CharField(max_length=100)
-    idade = models.IntegerField()
-    curso = models.ForeignKey(Curso, on_delete=models.CASCADE)
+
+class Aluno(BaseModel):
+    nome = models.CharField(_("Nome"), max_length=100)
+    email = models.EmailField(_("Email"), unique=True, null=True, blank=True)
+    telefone = models.CharField(_("Telefone"), max_length=20, blank=True)
+    data_nascimento = models.DateField(_("Data de Nascimento"), default=timezone.now)
+    curso = models.ForeignKey(
+        Curso,
+        verbose_name=_("Curso"),
+        on_delete=models.CASCADE,
+        related_name="alunos"
+    )
+    ativo = models.BooleanField(_("Ativo"), default=True)
+
+    class Meta:
+        verbose_name = _("Aluno")
+        verbose_name_plural = _("Alunos")
+        ordering = ['nome']
 
     def __str__(self):
-        return f'{self.nome} - {self.curso.nome}'
-
-    def apresentar(self):
-        return f'Olá, meu nome é {self.nome}, tenho {self.idade} anos e faço {self.curso.nome}.'
+        return self.nome
